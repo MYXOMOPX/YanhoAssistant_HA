@@ -1,6 +1,6 @@
 name: YanhoAssistant
 slug: yanho_assistant
-version: "0.2.0"
+version: "0.3.0"
 description: Профили Яндекс Станций и переход к их локальным панелям
 arch: [aarch64, amd64, armv7]
 ingress: true
@@ -9,7 +9,7 @@ panel_icon: mdi:speaker-multiple
 panel_admin: true
 options:
   defaults:
-    wakeword: Луна
+    wakeword: Алиса
     ai_profile: Основной
     sound: Classic
   stations:

@@ -17,9 +17,16 @@ def link(url, label, fragment=''):
     return f'<a target="_blank" rel="noopener noreferrer" href="{escape(url + fragment)}">{label} ↗</a>'
 
 
+def native(defaults, station=None):
+    word = ((station or {}).get('wakeword') or '').strip() or defaults['wakeword']
+    return word.strip().casefold() == 'алиса'
+
+
 def settings(defaults, station=None):
     rows = []
     for key, label in [('wakeword','Обращение'), ('ai_profile','Профиль ИИ'), ('sound','Сигнал')]:
+        if key == 'sound' and native(defaults, station):
+            continue
         value = ((station or {}).get(key) or '').strip()
         origin = '' if station is None else ('своё' if value else 'общее')
         rows.append(f'{label} · <strong>{escape(value or defaults[key])}</strong> <small>{origin}</small>')
@@ -39,11 +46,14 @@ def render(stations, defaults):
     page += '<p>Показан план. Профиль ИИ — название без авторизации.</p>'
     for s in stations:
         bridge = s.get('bridge')
-        links = (link(bridge, 'ChatGPT', '#account') + link(bridge, 'Правила', '#routing')
-                 + link(s.get('trainer'), 'Обучение слова'))
+        links = link(bridge, 'ChatGPT', '#account') + link(bridge, 'Правила', '#routing')
+        if not native(defaults, s):
+            links += link(s.get('trainer'), 'Обучение слова')
         page += f"""<section><h2>{escape(s['name'])}</h2>
         <p>{settings(defaults, s)}</p>
         {links or 'Укажите адреса панелей в настройках аддона.'}</section>"""
+    if all(native(defaults, s) for s in stations):
+        return page + '</html>'
     return page + """<button id="play">Послушать Classic</button>
     <p>Предпросмотр в браузере. На колонку звук пока не передаётся.</p>
     <script>

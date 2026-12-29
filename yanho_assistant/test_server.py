@@ -28,6 +28,19 @@ class Profiles(unittest.TestCase):
         self.assertEqual(result.count("общее"), 2)
         self.assertEqual(settings(changed, {}).count("общее"), 3)
 
+    def test_native_and_mixed_profiles(self):
+        defaults = dict(DEFAULTS, wakeword="Алиса")
+        stations = [dict(name="A", trainer="http://a.local/", bridge="http://b.local/")]
+        html = render(stations, defaults)
+        self.assertNotIn("a.local", html)
+        self.assertNotIn("Classic", html)
+        self.assertIn("#account", html)
+        stations.append(dict(name="B", wakeword="Луна", trainer="http://c.local/"))
+        html = render(stations, defaults)
+        self.assertNotIn("a.local", html)
+        self.assertIn("c.local", html)
+        self.assertIn("Classic", html)
+
     def test_invalid_links(self):
         for url in (None, "javascript:alert(1)", "http://user:pass@example.org",
                     "https://example.org/?secret=x", "http://host:99999"):
