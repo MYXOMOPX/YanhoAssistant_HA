@@ -189,5 +189,7 @@ class Panel(BaseHTTPRequestHandler):
 
 
 if __name__ == '__main__':
+    import threading
     os.umask(0o077)
+    threading.Thread(target=management.listen, daemon=True).start()
     ThreadingHTTPServer(('', 8099), Panel).serve_forever()

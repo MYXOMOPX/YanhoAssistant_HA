@@ -4,6 +4,8 @@ import json
 import os
 import re
 import ssl
+import socket
+import time
 import subprocess
 import threading
 from http.client import HTTPSConnection
@@ -12,7 +14,7 @@ from pathlib import Path
 DATA = Path('/data')
 LOCK = threading.RLock()
 FIELDS = {'wakeword', 'sound', 'ai_profile'}
-ROUTES = {'chatgpt', 'chatgpt/start', 'chatgpt/complete', 'chatgpt/logout',
+ROUTES = {'health', 'chatgpt', 'chatgpt/start', 'chatgpt/complete', 'chatgpt/logout',
           'chatgpt/models', 'chatgpt/model', 'config', 'apply'}
 
 
@@ -41,6 +43,47 @@ def save(state):
     tmp = DATA/'profiles.tmp'
     tmp.write_text(json.dumps(state, ensure_ascii=False))
     tmp.replace(DATA/'profiles.json')
+
+
+HINTS = {}
+
+
+def remember_hint(data, ip):
+    if not re.fullmatch(b'[0-9a-f]{64}', data):
+        return
+    with LOCK:
+        if len(HINTS) >= 128:
+            HINTS.pop(next(iter(HINTS)))
+        HINTS[data.decode()] = (time.monotonic(), ip)
+
+
+def listen():
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.bind(('', 12705))
+        while True:
+            data, addr = sock.recvfrom(65)
+            remember_hint(data, addr[0])
+
+
+def refresh(entity, peer):
+    token = hashlib.sha256(f"yanho1:{peer['pin']}:{fingerprint()}".encode()).hexdigest()
+    with LOCK:
+        hint = HINTS.get(token)
+    if not hint or time.monotonic()-hint[0] > 65 or hint[1] == peer['ip']:
+        return
+    candidate = dict(peer, ip=hint[1])
+    try:
+        # A hint alone cannot change a binding or replay a write.
+        remote(candidate, 'health')
+    except (ValueError, OSError):
+        return
+    with LOCK:
+        state = read()
+        entry = state['devices'].get(entity, {})
+        if entry.get('peer') == peer:
+            entry['peer'] = candidate
+            save(state)
+            peer.update(candidate)
 
 
 def remote(peer, path, body=None):
@@ -100,6 +143,9 @@ def handle(data):
         peer = entry.get('peer')
         if not peer:
             raise ValueError('Сначала привяжите Bridge')
+    refresh(entity, peer)
+    if action=='health':
+        return remote(peer,'health')
     if action=='info':
         return {'account':remote(peer,'chatgpt'),'config':remote(peer,'config')}
     if action in ('chatgpt/start','chatgpt/logout','chatgpt/models','chatgpt/model','chatgpt/complete','config','apply'):

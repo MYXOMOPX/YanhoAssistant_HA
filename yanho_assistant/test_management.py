@@ -40,3 +40,19 @@ class Management(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.remote({'ip':'10.1.1.1','pin':'0'*64},'chatgpt/logout',{})
         connection.return_value.request.assert_not_called()
+
+    @patch('management.fingerprint',return_value='b'*64)
+    @patch('management.remote')
+    def test_hint_requires_verified_peer(self, remote, fingerprint):
+        peer = dict(ip='10.1.1.1', pin='a'*64)
+        entity = 'media_player.demo'
+        m.save({'devices':{entity:{'peer':peer}}})
+        token = m.hashlib.sha256(('yanho1:'+'a'*64+':'+'b'*64).encode()).hexdigest().encode()
+        m.remember_hint(token, '10.1.1.2')
+        remote.side_effect = ValueError('bad pin')
+        m.refresh(entity, peer)
+        self.assertEqual(m.read()['devices'][entity]['peer']['ip'],'10.1.1.1')
+        remote.side_effect = None
+        m.refresh(entity, peer)
+        self.assertEqual(m.read()['devices'][entity]['peer']['ip'],'10.1.1.2')
+        self.assertEqual(remote.call_args.args[1], 'health')
