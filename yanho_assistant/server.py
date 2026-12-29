@@ -83,7 +83,7 @@ def controls(entity, profile, paired=False):
         return ''
     fields = {k:profile.get(k,'') for k in ('wakeword','ai_profile')}
     label = 'Общие настройки' if entity=='defaults' else 'Настроить профиль'
-    bridge = '' if entity=='defaults' else ('<button data-action="info">Управление Bridge</button>' if paired else '') + '<button data-action="pair">Привязка</button>'
+    bridge = '<button data-action="people">Пользователи</button>' if entity=='defaults' else ('<button data-action="info">Управление Bridge</button>' if paired else '') + '<button data-action="pair">Привязка</button>'
     return f"""<div class="controls" data-id="{escape(entity)}" data-profile="{escape(json.dumps(fields))}">
     {bridge}<button data-action="profile">{label}</button><div class="editor"></div></div>"""
 

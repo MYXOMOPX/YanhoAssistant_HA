@@ -1,6 +1,6 @@
 name: YanhoAssistant
 slug: yanho_assistant
-version: "0.6.1"
+version: "0.7.0"
 description: Яндекс Станции, профили, ChatGPT и управление Quasar Bridge
 arch: [aarch64, amd64, armv7]
 homeassistant_api: true

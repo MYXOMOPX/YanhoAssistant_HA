@@ -14,7 +14,7 @@ from pathlib import Path
 DATA = Path('/data')
 LOCK = threading.RLock()
 FIELDS = {'wakeword', 'sound', 'ai_profile'}
-ROUTES = {'health', 'chatgpt', 'chatgpt/start', 'chatgpt/complete', 'chatgpt/logout',
+ROUTES = {'person', 'health', 'chatgpt', 'chatgpt/start', 'chatgpt/complete', 'chatgpt/logout',
           'chatgpt/models', 'chatgpt/model', 'config', 'apply'}
 
 
@@ -120,6 +120,22 @@ def handle(data):
     with LOCK:
         state = read()
         entry = state['devices'].setdefault(entity,{}) if entity != 'defaults' else state
+        if action == 'people':
+            return {'people':state.get('people',{})}
+        if action in ('save_person','delete_person') and entity=='defaults':
+            person = data['value']
+            name = person['name'].strip()
+            if not re.fullmatch('[А-Яа-яЁёA-Za-z][А-Яа-яЁёA-Za-z -]{0,39}',name):
+                raise ValueError('Укажите имя до 40 букв, можно использовать пробел и дефис')
+            people = state.setdefault('people',{})
+            if action=='delete_person':
+                people.pop(name,None)
+            else:
+                if person['style'] not in ('normal','short','detail','simple'):
+                    raise ValueError('Неизвестный стиль')
+                people[name]=person['style']
+            save(state)
+            return {'people':people}
         if action == 'profile':
             profile = data['value']
             if not isinstance(profile,dict) or not all(k in FIELDS and isinstance(v,str) and len(v)<=80 for k,v in profile.items()):
@@ -144,6 +160,11 @@ def handle(data):
         if not peer:
             raise ValueError('Сначала привяжите Bridge')
     refresh(entity, peer)
+    if action=='person':
+        name = data['value']['name']
+        if name and name not in state.get('people',{}):
+            raise ValueError('Профиль удалён')
+        return remote(peer,'person',{'name':name,'style':state.get('people',{}).get(name,'normal')})
     if action=='health':
         return remote(peer,'health')
     if action=='info':

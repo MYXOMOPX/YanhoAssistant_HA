@@ -56,3 +56,24 @@ class Management(unittest.TestCase):
         m.refresh(entity, peer)
         self.assertEqual(m.read()['devices'][entity]['peer']['ip'],'10.1.1.2')
         self.assertEqual(remote.call_args.args[1], 'health')
+
+    @patch('management.refresh')
+    @patch('management.remote')
+    def test_manual_person(self, remote, refresh):
+        entity = 'media_player.demo'
+        peer = {'ip':'10.1.1.1','pin':'a'*64}
+        m.save({'devices':{entity:{'peer':peer}},'defaults':{}})
+        value = {'name':'Тест','style':'short'}
+        m.handle(dict(entity='defaults',action='save_person',value=value))
+        m.handle(dict(entity=entity,action='person',value={'name':'Тест','style':'detail'}))
+        remote.assert_called_once_with(peer,'person',value)
+        m.handle(dict(entity='defaults',action='delete_person',value=value))
+        with self.assertRaises(ValueError):
+            m.handle(dict(entity=entity,action='person',value=value))
+        m.handle(dict(entity=entity,action='person',value={'name':''}))
+        self.assertEqual(remote.call_args.args[2]['name'],'')
+
+    def test_invalid_person(self):
+        for name in ('','<script>','x'*41):
+            with self.assertRaises(ValueError):
+                m.handle(dict(entity='defaults',action='save_person',value={'name':name,'style':'short'}))

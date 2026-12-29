@@ -38,6 +38,25 @@ for (const card of document.querySelectorAll('.controls')) {
       await call('profile',{...saved,ai_profile:ai.value,wakeword:word.value});location.reload()
     });
   }
+  const styles=[['normal','Обычный'],['short','Кратко'],['simple','Простыми словами'],['detail','Подробно']];
+  async function people(){
+    const saved=(await call('people')).people;
+    clear();el('h3','Пользователи');
+    el('p','Имя и стиль хранятся в HA. Выберите профиль в управлении Bridge нужной колонки. Запись голоса не требуется.');
+    const name=field('Имя');name.maxLength=40;
+    const style=field('Стиль ответа','normal',styles);
+    button('Сохранить',async()=>{
+      await call('save_person',{name:name.value,style:style.value});await people()
+    });
+    for(const [who,value] of Object.entries(saved)){
+      el('p',who+' · '+styles.find(s=>s[0]===value)[1]);
+      button('Редактировать',()=>{name.value=who;style.value=value});
+      button('Удалить',async()=>{
+        if(!confirm('Удалить профиль '+who+'? Уже начатый сеанс продолжится до истечения 15 минут.'))return;
+        await call('delete_person',{name:who});await people()
+      });
+    }
+  }
   async function pair(){
     clear();
     const id=await (await fetch('./identity')).json();
@@ -58,11 +77,26 @@ for (const card of document.querySelectorAll('.controls')) {
       unmount_failed:'Не удалось вернуть штатный маршрут. Проверьте колонку',
       stopped:'Автовосстановление выключено'
     };
+    let health={};
     try {
-      const health=await call('health');
+      health=await call('health');
       el('p',states[health.route]||'Нет свежих данных о маршруте');
     } catch {el('p','Статус недоступен. Проверьте связь и версию приложения колонки.')}
     button('Обновить состояние',info);
+    if(health.limit)el('p','Последний запрос достиг лимита ChatGPT. Время сброса неизвестно.');
+    if('person' in health){
+      el('h3','Кто говорит');
+      el('p',health.person?health.person+' · до '+new Date(health.until*1000).toLocaleTimeString():'Общий режим');
+      el('small','Ручной выбор на 15 минут для всех рядом с колонкой. Имя и стиль передаются ИИ. Голос автоматически не определяется.');
+      const saved=(await call('people')).people;
+      const names=Object.keys(saved);
+      if(names.length){
+        const who=field('Профиль',health.person||names[0],names.map(n=>[n,n]));
+        button('Включить на 15 минут',async()=>{if(who.value){await call('person',{name:who.value});await info()}});
+      }else el('p','Добавьте профиль в разделе «Пользователи».');
+      if(health.person)button('Завершить сеанс',async()=>{await call('person',{name:''});await info()});
+      el('small',health.signal?'Обнаружены поля голосового профиля. Личность не подтверждена.':'Данных голосового профиля пока нет.');
+    }
     const {account,config}=await call('info');
     el('h3','ChatGPT');
     el('p',account.signed_in?'Выполнен вход · '+(account.email||'ChatGPT'):'Вход не выполнен');
@@ -130,5 +164,5 @@ for (const card of document.querySelectorAll('.controls')) {
       });
     }
   }
-  for(const b of card.querySelectorAll('[data-action]'))b.onclick=()=>run(({profile,pair,info})[b.dataset.action]);
+  for(const b of card.querySelectorAll('[data-action]'))b.onclick=()=>run(({profile,pair,info,people})[b.dataset.action]);
 }
