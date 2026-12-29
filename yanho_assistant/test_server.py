@@ -41,6 +41,22 @@ class Profiles(unittest.TestCase):
         self.assertIn("c.local", html)
         self.assertIn("Classic", html)
 
+    def test_auto_and_manual(self):
+        live = {'media_player.yandex_station_demo': ('A', 'paused'),
+                'media_player.radio': ('Radio', 'playing'),
+                'media_player.yandex_station_demo2': ('<B>', 'idle')}
+        html = render([dict(name='A')], DEFAULTS, live)
+        self.assertEqual(html.count('<section>'), 2)
+        self.assertIn('Пауза', html)
+        self.assertIn('&lt;B&gt;', html)
+        self.assertNotIn('Radio', html)
+        html = render([dict(name='C', entity_id='media_player.radio')], DEFAULTS, live)
+        self.assertIn('Играет', html)
+
+    def test_discovery_offline(self):
+        self.assertIn('недоступны', render([], DEFAULTS))
+        self.assertIn('пока не найдены', render([], DEFAULTS, {}))
+
     def test_invalid_links(self):
         for url in (None, "javascript:alert(1)", "http://user:pass@example.org",
                     "https://example.org/?secret=x", "http://host:99999"):

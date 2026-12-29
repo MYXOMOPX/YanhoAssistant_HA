@@ -1,4 +1,6 @@
 import json
+import os
+from http.client import HTTPConnection, HTTPException
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -33,7 +35,49 @@ def settings(defaults, station=None):
     return '<br>'.join(rows)
 
 
-def render(stations, defaults):
+def discover():
+    token = os.environ.get('SUPERVISOR_TOKEN')
+    if not token:
+        return None
+    conn = HTTPConnection('supervisor', timeout=5)
+    try:
+        conn.request('GET', '/core/api/states', headers={'Authorization': 'Bearer ' + token})
+        response = conn.getresponse()
+        if response.status != 200:
+            return None
+        states = json.load(response)
+        if not isinstance(states, list):
+            return None
+        return {e['entity_id']: (e['attributes'].get('friendly_name') or e['entity_id'], e['state'])
+                for e in states if e['entity_id'].startswith('media_player.')}
+    except (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    finally:
+        conn.close()
+
+
+def profiles(stations, live):
+    result = []
+    used = set()
+    for profile in stations:
+        entity = profile.get('entity_id')
+        if not entity:
+            matches = [eid for eid, (name, _) in live.items()
+                       if eid.startswith('media_player.yandex_station') and name == profile['name']]
+            entity = matches[0] if len(matches) == 1 else None
+        used.add(entity)
+        result.append(dict(profile, state=live.get(entity, (None, None))[1]))
+    for eid, (name, state) in sorted(live.items()):
+        if eid not in used and eid.startswith('media_player.yandex_station'):
+            result.append(dict(name=name, state=state))
+    return result
+
+
+STATES = {'playing': 'Играет', 'paused': 'Пауза', 'idle': 'Ожидание',
+          'off': 'Выключена', 'unavailable': 'Недоступна', 'unknown': 'Неизвестно'}
+
+
+def render(stations, defaults, live=None):
     page = """<!doctype html><html lang="ru"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>YanhoAssistant</title><style>
@@ -44,12 +88,19 @@ def render(stations, defaults):
     </style><h1>YanhoAssistant</h1><p>Профили задаются в настройках аддона. Изменения на колонке выполняются в её панели.</p>"""
     page += f'<article><h2>Общие настройки</h2><p>{settings(defaults)}</p></article>'
     page += '<p>Показан план. Профиль ИИ — название без авторизации.</p>'
+    if live is None:
+        page += '<p>Статусы Home Assistant недоступны. Показаны сохранённые профили.</p>'
+    stations = profiles(stations, live or {})
+    if not stations:
+        page += '<p>Колонки пока не найдены. Проверьте интеграцию Яндекса или добавьте профиль вручную.</p>'
+    page += '<p><a href="./">Обновить состояния</a></p>'
     for s in stations:
         bridge = s.get('bridge')
         links = link(bridge, 'ChatGPT', '#account') + link(bridge, 'Правила', '#routing')
         if not native(defaults, s):
             links += link(s.get('trainer'), 'Обучение слова')
         page += f"""<section><h2>{escape(s['name'])}</h2>
+        <p>Home Assistant · {escape(STATES.get(s['state'], s['state'] or 'Нет данных'))}</p>
         <p>{settings(defaults, s)}</p>
         {links or 'Укажите адреса панелей в настройках аддона.'}</section>"""
     if all(native(defaults, s) for s in stations):
@@ -79,7 +130,7 @@ class Panel(BaseHTTPRequestHandler):
         if self.client_address[0] != '172.30.32.2':
             return self.send_error(403)
         options = json.loads(Path('/data/options.json').read_text(encoding='utf8'))
-        body = render(options['stations'], options['defaults']).encode()
+        body = render(options['stations'], options['defaults'], discover()).encode()
         self.send_response(200)
         self.send_header('Content-Type', 'text/html; charset=utf-8')
         self.send_header('Cache-Control', 'no-store')
