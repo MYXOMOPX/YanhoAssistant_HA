@@ -1,0 +1,42 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+import management as m
+
+
+class Management(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        data = patch.object(m, 'DATA', Path(tmp.name))
+        data.start()
+        self.addCleanup(data.stop)
+
+    def test_isolation(self):
+        m.handle(dict(entity='defaults',action='profile',value={'ai_profile':'Demo'}))
+        m.handle(dict(entity='media_player.demo',action='profile',value={'wakeword':'Example'}))
+        self.assertEqual(m.read()['defaults'],{'ai_profile':'Demo'})
+        self.assertEqual(m.read()['devices']['media_player.demo']['profile'],{'wakeword':'Example'})
+
+    def test_reject_address_and_route(self):
+        with self.assertRaises(ValueError):
+            m.remote({'ip':'127.0.0.1'},'config')
+        with self.assertRaises(ValueError):
+            m.remote({},'../admin')
+
+    @patch('management.remote')
+    def test_duplicate_pair(self, remote):
+        code='10.1.1.1/'+'a'*64
+        m.handle(dict(entity='media_player.demo', action='pair', code=code))
+        with self.assertRaises(ValueError):
+            m.handle(dict(entity='media_player.other', action='pair', code=code))
+
+    @patch('management.identity',return_value=('cert','key'))
+    @patch('management.ssl.SSLContext')
+    @patch('management.HTTPSConnection')
+    def test_bad_pin_blocks_post(self, connection, context, identity):
+        connection.return_value.sock.getpeercert.return_value=b'wrong'
+        with self.assertRaises(ValueError):
+            m.remote({'ip':'10.1.1.1','pin':'0'*64},'chatgpt/logout',{})
+        connection.return_value.request.assert_not_called()
