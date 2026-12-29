@@ -144,16 +144,40 @@ for (const card of document.querySelectorAll('.controls')) {
     el('h3','ChatGPT');
     el('p',account.signed_in?'Выполнен вход · '+(account.email||'ChatGPT'):'Вход не выполнен');
     if(!account.uses_chatgpt)el('p','В Bridge выбран другой провайдер.');
-    button(account.signed_in?'Сменить аккаунт':'Войти в ChatGPT',async()=>{
-      const login=await call('chatgpt/start');
+    async function loginAs(replace){
+      const login=await call('chatgpt/start',replace?{replace_account:true}:{});
       const url=new URL(login.authorization_url);
       if(url.protocol!=='https:'||!['auth.openai.com','auth0.openai.com','chatgpt.com'].includes(url.hostname))throw Error('Неизвестный адрес входа');
       clear();
+      const started=Date.now();
+      el('h3',replace?'Вход в другой аккаунт':'Вход в ChatGPT');
+      el('p','Ссылка действует 10 минут. Откройте её один раз. До завершения входа текущий аккаунт сохранится.');
       const a=el('a','Открыть вход в ChatGPT ↗');a.href=url.href;a.rel='noopener noreferrer';a.target='_blank';
-      el('p','После входа браузер перейдёт на localhost. Даже если страница не открылась, скопируйте полный адрес из адресной строки и вставьте ниже. Не отправляйте его в чат.');
-      const callback=field('Адрес возврата');callback.type='password';
-      button('Завершить вход',async()=>{const value=callback.value.trim();callback.value='';await call('chatgpt/complete',{callback:value});await info()});
-    });
+      if(replace){
+        el('p','Если браузер выбирает прежний аккаунт, скопируйте ссылку и откройте её в новом приватном окне. Не пересылайте ссылку.');
+        button('Скопировать ссылку для входа',async()=>{
+          try{await navigator.clipboard.writeText(url.href);msg.textContent='Ссылка скопирована'}
+          catch{msg.textContent='Удерживайте ссылку «Открыть вход в ChatGPT» и выберите копирование адреса.'}
+        });
+      }
+      el('p','После входа браузер перейдёт на локальный адрес. Даже если страница не открылась, скопируйте весь адрес из адресной строки и вставьте ниже. Не отправляйте его в чат.');
+      const callback=field('Адрес возврата');callback.type='password';callback.autocomplete='off';
+      button('Завершить вход',async()=>{
+        if(Date.now()-started>=600000)throw Error('Ссылка устарела. Начните заново.');
+        const value=callback.value.trim();
+        let returned;
+        try{returned=new URL(value)}catch{throw Error('Вставьте полный адрес возврата из браузера.')}
+        if(returned.origin+returned.pathname!==url.searchParams.get('redirect_uri')||
+           !returned.searchParams.get('state')||returned.searchParams.get('state')!==url.searchParams.get('state'))
+          throw Error('Адрес не соответствует текущей попытке входа.');
+        callback.value='';
+        await call('chatgpt/complete',{callback:value});await info()
+      });
+      button('Начать заново',()=>loginAs(replace));
+      button('Вернуться без изменений',info);
+    }
+    button(account.signed_in?'Сменить аккаунт':'Войти в другой аккаунт',()=>loginAs(true));
+    button(account.signed_in?'Повторный вход в текущий аккаунт':'Войти в ChatGPT',()=>loginAs(false));
     if(account.signed_in){
       button('Выбрать модель',async()=>{
         const result=await call('chatgpt/models');
