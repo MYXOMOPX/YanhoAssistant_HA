@@ -91,16 +91,17 @@ for (const card of document.querySelectorAll('.controls')) {
       }[s.path];
       if(s.path==='llm_model')el('p','Текущая модель · '+s.active+(s.pending?' → '+s.saved:''));
       if(!def||!s.writable)continue;
-      const x=field(def[0],s.saved,def[1]);
-      if(typeof s.saved==='number'){x.type='number';x.min='1'}
+      const initial=s.saved??s.active;
+      const x=field(def[0],initial,def[1]);
+      if(typeof initial==='number'){x.type='number';x.min='1'}
       if(s.pending)el('small','Ожидает применения');
-      edits.push([x,s]);
+      edits.push([x,s,initial]);
     }
     button('Сохранить на колонке',async()=>{
       const changes={};
-      for(const [x,s] of edits){
-        if(!x.value||x.value===String(s.saved))continue;
-        changes[s.path]=typeof s.saved==='number'?Number(x.value):typeof s.saved==='boolean'?x.value==='true':x.value;
+      for(const [x,s,initial] of edits){
+        if(!x.value||x.value===String(initial))continue;
+        changes[s.path]=typeof initial==='number'?Number(x.value):typeof initial==='boolean'?x.value==='true':x.value;
       }
       if(!Object.keys(changes).length)throw Error('Нет изменений');
       await call('config',{changes});await info();msg.textContent='Сохранено. Проверьте ожидающие изменения.';

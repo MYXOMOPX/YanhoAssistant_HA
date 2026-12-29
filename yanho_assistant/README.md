@@ -1,4 +1,4 @@
-# YanhoAssistant 0.5.0
+# YanhoAssistant 0.5.1
 
 Локальный прототип для HAOS. Распакуйте папку yanho_assistant в /addons/ на машине HAOS так, чтобы получился /addons/yanho_assistant/config.yaml. Обновите список в магазине приложений, установите YanhoAssistant и запустите. Откройте веб-интерфейс через Home Assistant.
 
