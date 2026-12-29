@@ -14,7 +14,7 @@ from pathlib import Path
 DATA = Path('/data')
 LOCK = threading.RLock()
 FIELDS = {'wakeword', 'sound', 'ai_profile'}
-ROUTES = {'person', 'health', 'chatgpt', 'chatgpt/start', 'chatgpt/complete', 'chatgpt/logout',
+ROUTES = {'grant', 'person', 'health', 'chatgpt', 'chatgpt/start', 'chatgpt/complete', 'chatgpt/logout',
           'chatgpt/models', 'chatgpt/model', 'config', 'apply'}
 
 
@@ -117,6 +117,9 @@ def handle(data):
     entity, action = data['entity'], data['action']
     if not re.fullmatch(r'media_player\.[a-z0-9_]+',entity) and entity != 'defaults':
         raise ValueError('Неизвестная колонка')
+    if action in ('grant','permissions','access','confirm_event','reject_event'):
+        import family
+        return family.panel(entity,action,data.get('value',{}))
     with LOCK:
         state = read()
         entry = state['devices'].setdefault(entity,{}) if entity != 'defaults' else state
@@ -153,6 +156,7 @@ def handle(data):
             remote(peer,'chatgpt')
             if any(k!=entity and v.get('peer',{}).get('pin')==pin for k,v in state['devices'].items()):
                 raise ValueError('Эта Станция уже привязана к другой карточке')
+            entry.pop('grant',None)
             entry['peer'] = peer
             save(state)
             return {'ok': True}

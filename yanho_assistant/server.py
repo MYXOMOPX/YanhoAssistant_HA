@@ -84,6 +84,8 @@ def controls(entity, profile, paired=False):
     fields = {k:profile.get(k,'') for k in ('wakeword','ai_profile')}
     label = 'Общие настройки' if entity=='defaults' else 'Настроить профиль'
     bridge = '<button data-action="people">Пользователи</button>' if entity=='defaults' else ('<button data-action="info">Управление Bridge</button>' if paired else '') + '<button data-action="pair">Привязка</button>'
+    if entity=='defaults' or paired:
+        bridge += '<button data-action="access">Возможности ИИ</button>'
     return f"""<div class="controls" data-id="{escape(entity)}" data-profile="{escape(json.dumps(fields))}">
     {bridge}<button data-action="profile">{label}</button><div class="editor"></div></div>"""
 
@@ -190,6 +192,8 @@ class Panel(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     import threading
+    import family
     os.umask(0o077)
+    threading.Thread(target=family.serve, daemon=True).start()
     threading.Thread(target=management.listen, daemon=True).start()
     ThreadingHTTPServer(('', 8099), Panel).serve_forever()

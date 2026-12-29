@@ -39,6 +39,49 @@ for (const card of document.querySelectorAll('.controls')) {
     });
   }
   const styles=[['normal','Обычный'],['short','Кратко'],['simple','Простыми словами'],['detail','Подробно']];
+  async function access(){
+    const view=await call('access'), saved=view.access;
+    clear();
+    el('h3','Возможности ИИ');
+    el('p','Запросы доступны всем рядом с колонкой. Названия покупок и событий могут попасть в ChatGPT.');
+    const labels={shopping_list:'Читать покупки',shopping_add:'Добавлять покупки',shopping_done:'Отмечать купленное',
+      calendar_read:'Читать семейные события',calendar_draft:'Готовить события для подтверждения',confirm_event:'Событие подтверждено'};
+    if(view.draft){
+      const d=view.draft;
+      el('h3','Подтвердите событие');
+      el('p',d.summary+' · '+(view.choices[d.target]||d.target));
+      el('p',d.start_date_time+' — '+d.end_date_time);
+      for(const [a,t] of [['confirm_event','Добавить в календарь'],['reject_event','Отклонить']])
+        button(t,async()=>{await call(a,{id:d.id});await access();msg.textContent=a==='confirm_event'?'Добавлено':'Отклонено'});
+    }
+    const inherit=entity==='defaults'?null:field('Источник настроек',String(view.inherit),[['true','Общие настройки'],['false','Для этой колонки']]);
+    function select(k,title){
+      const rows=Object.entries(view.choices).filter(([id])=>id.startsWith(k+'.')).map(([id,n])=>[id,n+' · '+id]);
+      return field(title,saved[k]||'',[['','Нет доступа'],...rows]);
+    }
+    const todo=select('todo','Список покупок'), calendar=select('calendar','Календарь');
+    const boxes={};
+    for(const [op,title] of Object.entries(labels)){
+      if(op==='confirm_event')continue;
+      const label=el('label','');
+      const box=el('input','',label);box.type='checkbox';box.style.width='auto';
+      box.checked=(saved.ops||[]).includes(op);boxes[op]=box;label.append(' '+title);
+    }
+    function sync(){for(const x of [todo,calendar,...Object.values(boxes)])x.disabled=inherit?.value==='true'}
+    if(inherit)inherit.onchange=sync;
+    sync();
+    button('Сохранить доступ',async()=>{
+      await call('permissions',{inherit:inherit?.value==='true',todo:todo.value,calendar:calendar.value,
+        ops:Object.keys(boxes).filter(k=>boxes[k].checked)});
+      await access();msg.textContent='Доступ сохранён'
+    });
+    if(inherit){
+      button('Подключить инструменты HA',async()=>{await call('grant');msg.textContent='Подключено'});
+      button('Обновить черновик',access);
+      if(view.audit.length)el('h3','Последние обращения');
+      for(const a of view.audit)el('p',new Date(a.at*1000).toLocaleString()+' · '+labels[a.op]);
+    }
+  }
   async function people(){
     const saved=(await call('people')).people;
     clear();el('h3','Пользователи');
@@ -164,5 +207,5 @@ for (const card of document.querySelectorAll('.controls')) {
       });
     }
   }
-  for(const b of card.querySelectorAll('[data-action]'))b.onclick=()=>run(({profile,pair,info,people})[b.dataset.action]);
+  for(const b of card.querySelectorAll('[data-action]'))b.onclick=()=>run(({profile,pair,info,people,access})[b.dataset.action]);
 }
